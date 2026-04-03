@@ -1,24 +1,23 @@
 import asyncio
-import sys
-import os
 from logging.config import fileConfig
 
-# Add the backend directory to sys.path
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from alembic import context
-
-from core.config import settings
-from db.base import Base
-
-# Import all models here so Alembic can discover them
-from db.models.user import User
-from db.models.member import Member
-from db.models.relationship import Relationship
+from app.core.config import settings
+from app.models import (  # noqa: F401
+    Base,
+    Clan,
+    ClanMember,
+    Event,
+    EventMember,
+    Member,
+    Notification,
+    Relationship,
+    User,
+)
 
 config = context.config
 
