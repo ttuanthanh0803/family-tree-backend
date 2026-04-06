@@ -4,7 +4,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.notification import Notification
+from app.adapters.repository.models.notification import Notification
 from tests.helpers import get_current_user, register_and_get_token
 
 

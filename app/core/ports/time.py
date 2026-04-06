@@ -1,0 +1,7 @@
+from datetime import date
+from typing import Protocol
+
+
+class ClockPort(Protocol):
+    def today(self) -> date:
+        ...
