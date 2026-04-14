@@ -8,7 +8,7 @@ from app.core.models.data_transfer import (
     ImportedRelationshipRecord,
 )
 from app.core.services import data_transfer as data_transfer_app
-from app.entrypoints.api.dependencies import ClanAdminDep, ClanViewerDep, UnitOfWorkDep
+from app.entrypoints.api.dependencies import ClanMemberDep, ClanOwnerDep, UnitOfWorkDep
 from app.entrypoints.api.mappers import export_dataset_to_dict
 from app.entrypoints.api.schemas.data import ImportPayload
 
@@ -67,7 +67,7 @@ def _to_import_dataset(payload: ImportPayload) -> ImportDataset:
 @router.get("/export")
 async def export_data(
     uow: UnitOfWorkDep,
-    cm: ClanViewerDep,
+    cm: ClanMemberDep,
 ) -> JSONResponse:
     dataset = await data_transfer_app.export_clan_data(uow, cm.clan_id)
     return JSONResponse(content=jsonable_encoder(export_dataset_to_dict(dataset)))
@@ -77,7 +77,7 @@ async def export_data(
 async def import_data(
     payload: ImportPayload,
     uow: UnitOfWorkDep,
-    cm: ClanAdminDep,
+    cm: ClanOwnerDep,
 ) -> dict:
     await data_transfer_app.import_clan_data(
         uow,

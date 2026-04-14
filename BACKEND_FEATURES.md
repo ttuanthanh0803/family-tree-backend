@@ -1,74 +1,139 @@
 # TỔNG QUAN TÍNH NĂNG BACKEND GIA PHẢ (FAMILY TREE API)
 
-Tài liệu này ghi lại toàn bộ logic nghiệp vụ (Business Logic), các tính năng (Features) và cấu trúc kiến trúc đã được triển khai thành công bằng FastAPI và PostgreSQL để thay thế cho Supabase của dự án `giapha-os`. Hãy dùng file này để cung cấp context cho các session lập trình Frontend tiếp theo.
+Tài liệu này ghi lại toàn bộ logic nghiệp vụ, các tính năng, và cấu trúc kiến trúc của Family Tree API.
 
 ---
 
-## 1. Cấu trúc Database (Core Schema)
+## 1. Cấu trúc Database (Hybrid Architecture)
 
-Ứng dụng sử dụng mô hình Đồ thị (Graph Database) thông qua PostgreSQL với 3 bảng chính:
+Ứng dụng sử dụng kiến trúc hybrid: **PostgreSQL** cho identity/admin và **ArangoDB** cho dữ liệu gia phả (graph).
 
-1. **`users` (Tài khoản truy cập)**:
-   - Sử dụng `phone_number` làm khóa chính để đăng nhập (Unique).
-   - Có cơ chế Phân quyền (`role`: `admin`, `editor`, `member`).
-   - Có trường `linked_member_id` trỏ đến bảng `members` để tự động nhận diện tài khoản này là "ai" trong sơ đồ gia phả.
+### 1.1. PostgreSQL — Identity & Admin Context
 
-2. **`members` (Thông tin thành viên - Các Node trong Đồ thị)**:
-   - Lưu trữ toàn bộ thông tin cá nhân: `full_name`, `gender`, các trường ngày tháng năm sinh/mất (tách rời ngày/tháng/năm để tiện ghi nhận theo âm lịch hoặc thiếu thông tin).
-   - Các trường đặc thù: `is_deceased` (đã mất), `is_in_law` (dâu/rể), `birth_order` (thứ tự sinh), `generation` (đời thứ mấy).
-   - Chứa trường `phone_number` (Unique) làm cầu nối tự động sinh tài khoản.
+| Bảng | Vai trò |
+| --- | --- |
+| `users` | Tài khoản đăng nhập. Login bằng `phone_number`. Có `is_system_admin` cho quản trị toàn hệ thống. |
+| `clans` | Thông tin gia tộc: tên, mô tả, avatar. |
+| `clan_members` | Ánh xạ user↔clan với `role` (owner/admin/editor/viewer). Trường `linked_person_id` (UUID) trỏ đến person trong ArangoDB — không có foreign key, chỉ là application-managed ID. |
+| `notifications` | Thông báo nội bộ theo clan. |
 
-3. **`relationships` (Mối quan hệ - Các Edge trong Đồ thị)**:
-   - Bảng trung gian kết nối 2 members.
-   - Các loại quan hệ (`type`): `marriage` (Hôn nhân), `biological_child` (Con đẻ), `adopted_child` (Con nuôi).
-   - Thiết kế này giải quyết triệt để các bài toán khó: Nhiều vợ/nhiều chồng (tái giá), con chung/con riêng.
+### 1.2. ArangoDB — Genealogy Context
+
+| Collection | Loại | Vai trò |
+| --- | --- | --- |
+| `persons` | Vertex | Canonical person: profile (họ tên, giới tính, ngày sinh/mất, nghề nghiệp, v.v.). Một person có thể thuộc nhiều clan. |
+| `clan_refs` | Vertex | Tham chiếu nhẹ đến clan PostgreSQL, làm đích cho affiliation edges. |
+| `kinships` | Edge | Quan hệ giữa 2 persons: `parent`, `spouse`, `biological_child`, `adopted_child`, `marriage`. |
+| `person_clan_affiliations` | Edge | Gắn person vào clan với `kind` (blood_descendant, married_in, adopted_in, imported) và `is_primary`. |
+| `person_aliases` | Document | Ánh xạ person ID cũ/đã merge → canonical person ID. |
+| `merge_candidates` | Document | Danh sách gợi ý merge person trùng lặp để admin review. |
+| `custom_events` | Document | Sự kiện tùy chỉnh theo clan, tham chiếu `person_ids` (canonical). |
 
 ---
 
-## 2. Các Tính Năng Đã Triển Khai (Features)
+## 2. Các Tính Năng Đã Triển Khai
 
 ### 2.1. Quản lý Bảo mật & Phân quyền (Auth & RBAC)
 
-- **Login bằng SĐT:** Trả về JWT Token.
-- **Admin duy nhất:** Tính năng tự do đăng ký (`/api/auth/register`) bị khoá public. Chỉ người đăng ký đầu tiên trên DB trống mới được làm Admin.
-- **Dependency Guard:** Đã viết sẵn các hàm `require_admin`, `require_editor_or_admin`, `require_member` để bảo vệ từng Endpoint.
+- **Login bằng SĐT:** Trả về JWT Token (Bearer + HttpOnly cookie).
+- **System admin duy nhất:** Được tạo qua script `bootstrap_system_admin.py`. Public registration bị tắt.
+- **Clan-level RBAC:** Mỗi user có role trong từng clan (owner > admin > editor > viewer).
+- **Dependency Guard:** `ClanViewerDep`, `ClanEditorDep`, `ClanAdminDep` bảo vệ từng endpoint.
 
-### 2.2. Tính Năng "Tự Động Hóa" Đăng Nhập Bằng SĐT (Auto-Link & Auto-Create)
+### 2.2. Auto-Link & Auto-Create Khi Thêm Person Có SĐT
 
-Đây là "Killer Feature" của dự án:
+- Khi tạo person có `phone_number`, hệ thống tự kiểm tra:
+  - Nếu SĐT chưa có trong `users` → tạo user mới (password = SĐT, `must_change_password=true`) và tự link `linked_person_id`.
+  - Nếu SĐT đã có user nhưng chưa link → tự link.
+- Khi xóa person → clear `linked_person_id` trên `clan_members` tương ứng.
 
-- **Ngăn chặn trùng SĐT:** Khi Editor thêm Member, nếu SĐT bị trùng, API báo lỗi tiếng Việt cụ thể (Trùng người hay bị người khác chiếm số).
-- **Auto-Link (Admin tạo Editor):** Khi Admin cấp tài khoản User cho một SĐT. Nếu số điện thoại đó chưa có, hệ thống tạo mới và tự quét xem SĐT này thuộc về Member nào trong sơ đồ để nối `linked_member_id` vào tài khoản đó. Nếu SĐT đó **đã có tài khoản User (do được tạo ngầm trước đó)**, hệ thống sẽ báo lỗi và nhắc nhở Admin vào danh sách User để tìm và đổi Role thay vì tạo mới.
-- **Auto-Create (Editor tạo Member):** Khi Editor điền SĐT cho cháu/con mình. Hệ thống ngầm tạo ngay 1 tài khoản User cho SĐT đó (Pass mặc định là chính số điện thoại, Role: `member`), và tự động link tài khoản này vào Node của đứa cháu đó. Khi người cháu đăng nhập vào, sẽ tự thấy cây gia phả của mình mà không cần ai xét duyệt.
-- **Auto-Cleanup:** Khi Editor sửa/đổi SĐT của một Member, tài khoản User mang SĐT cũ sẽ bị `DELETE` tự động để dọn dẹp data, và sinh User cho SĐT mới.
+### 2.3. Person-Centric API (Thay Thế Members/Relationships Cũ)
 
-### 2.3. Hỗ trợ Đa dạng Sơ Đồ Cây (Tree CTE Queries)
+Toàn bộ API genealogy giờ là person-centric, không bị khóa vào 1 clan:
 
-Thay vì chỉ tải 1 cây từ tổ tiên xuống, Backend cung cấp 3 bộ API mạnh mẽ sử dụng PostgreSQL `WITH RECURSIVE`:
+- `GET/POST /api/persons` — CRUD person, scoped theo `clan_id` query param.
+- `GET/PATCH/DELETE /api/persons/{person_id}` — Chỉ sửa/xóa được khi `can_edit=true`.
+- `scope=visible` — Tìm person nhìn thấy được trong tối đa 4 hops từ `anchor_person_id`.
 
-- **Descendants Tree (`/api/tree/{id}`):** Lấy cây từ cụ Tổ truyền xuống con cháu (Gia phả truyền thống).
-- **Ancestors Pedigree (`/api/tree/{id}/ancestors`):** Lấy Cây Nguồn Cội. Lấy bản thân người đăng nhập làm gốc, tỏa ngược lên trên lấy Bố Mẹ -> Ông Bà Nội/Ngoại -> Cố/Cụ 2 bên. (Depth = 4).
-- **Nuclear Network (`/api/tree/{id}/network`):** Mạng lưới hạt nhân. Lấy bản thân làm gốc tỏa ra 2 thế hệ xung quanh (Vợ chồng, con cái, anh em ruột, thông gia).
+### 2.4. Kinship Management
 
-### 2.4. Thống Kê & Sự Kiện (Stats & Events)
+- `POST /api/kinships` — Tạo quan hệ giữa 2 persons (cần cả hai trong write scope).
+- `PATCH/DELETE /api/kinships/{kinship_id}` — Sửa/xóa quan hệ.
+- Duplicate detection cho symmetric types (spouse, marriage).
 
-- **Thống kê (`/api/stats/`):** Tự động đếm bằng SQL các chỉ số: Số nam/nữ, số người sống/chết, số dâu/rể, và phân bổ tỷ lệ người theo từng Thế Hệ (Generation).
-- **Sự kiện (`/api/events/`):** Trích xuất danh sách sinh nhật và ngày mất của thành viên để Frontend kết hợp với thư viện `lunar-javascript` tính ngày Giỗ âm lịch.
+### 2.5. Graph Traversal (AQL thay SQL Recursive CTE)
 
-### 2.5. Sao Lưu & Phục Hồi (Export / Import JSON)
+3 chế độ xem đồ thị sử dụng AQL traversal:
 
-- Cho phép Admin gọi `/api/data/export` để trích xuất toàn bộ Node và Edge ra một file JSON dạng Backup.
-- Gọi `/api/data/import` để ghi đè (xóa toàn bộ bảng cũ) và khôi phục CSDL từ file JSON.
+- **Lineage** (`GET /api/graphs/lineage`) — Đồ thị hậu duệ từ person gốc, tối đa 4 cấp.
+- **Ancestors** (`GET /api/graphs/ancestors`) — Tổ tiên ngược lên, tối đa 4 cấp.
+- **Network** (`GET /api/graphs/network`) — Mạng quan hệ gần, tối đa 4 cấp.
+
+Tất cả trả về `GraphResponse` gồm `persons[]` và `kinships[]` để frontend dựng cây.
+
+### 2.6. Cross-Clan Visibility
+
+- Person có thể thuộc nhiều clan qua `person_clan_affiliations`.
+- Traversal cho phép nhìn thấy person ở clan khác nếu kết nối qua kinship trong tối đa 4 hops.
+- Person ngoài clan hiện tại là read-only (`can_edit=false`) trừ khi user cũng có quyền ở clan đó.
+
+### 2.7. Merge Candidates (Hybrid-Merge)
+
+- Khi tạo person trùng `phone_number` với person khác → tự tạo `merge_candidate`.
+- Admin review qua `/api/merge-candidates`.
+- **Approve:** Chọn canonical person, repoint tất cả aliases/affiliations/kinships/custom events về canonical, xóa merged person.
+- **Reject:** Đánh dấu không merge.
+
+### 2.8. Thống Kê & Sự Kiện
+
+- **Stats** (`GET /api/graphs/stats`) — Đếm nam/nữ, sống/chết, dâu/rể, phân bổ theo generation.
+- **Events** (`GET /api/graphs/events`) — Sinh nhật và ngày giỗ sắp tới.
+- Cả hai scoped theo `clan_id`.
+
+### 2.9. Custom Events
+
+- CRUD qua `/api/clans/{clan_id}/custom-events`.
+- Mỗi event gắn `person_ids` — phải là person có affiliation với clan.
+
+### 2.10. Export / Import
+
+- `GET /api/clans/{clan_id}/data/export` — Xuất persons + kinships của clan ra JSON.
+- `POST /api/clans/{clan_id}/data/import` — Import JSON vào clan (xóa dữ liệu cũ trước).
 
 ---
 
-## 3. Lời Khuyên Cho Session Frontend Tiếp Theo
+## 3. Kiến Trúc Backend
 
-Khi bắt đầu session mới, bạn hãy yêu cầu AI đọc file này và làm theo các bước sau:
+```
+backend/
+├── app/
+│   ├── core/
+│   │   ├── models/         # Domain dataclasses (persons, kinships, graphs, identity, ...)
+│   │   ├── ports/          # Protocol interfaces (PersonRepositoryPort, GraphQueryPort, ...)
+│   │   └── services/       # Business logic (persons, kinships, graphs, merge_candidates, ...)
+│   ├── adapters/
+│   │   └── repository/
+│   │       ├── arango_*.py # ArangoDB implementations for genealogy
+│   │       ├── identity.py # SQLAlchemy implementations for users/clans/clan_members
+│   │       ├── unit_of_work.py  # Hybrid UoW: SQL session + ArangoDB client
+│   │       └── models/     # SQLAlchemy ORM models (users, clans, clan_members, notifications)
+│   ├── entrypoints/
+│   │   └── api/
+│   │       ├── v1/         # FastAPI routers
+│   │       ├── schemas/    # Pydantic request/response models
+│   │       └── dependencies.py  # DI: get_uow, ClanViewerDep, etc.
+│   └── infrastructure/
+│       ├── config.py       # Settings (Postgres + Arango)
+│       ├── database.py     # SQLAlchemy engine
+│       └── arango.py       # ArangoDB bootstrap (client, collections, graph)
+└── main.py                 # FastAPI app factory + lifespan (Postgres + Arango)
+```
 
-1. Tạo một thư mục Frontend mới (hoặc sử dụng thư mục `giapha-os` hiện có).
-2. Xoá bỏ hoàn toàn thư viện `supabase` (cả `@supabase/supabase-js` và `@supabase/ssr`).
-3. Cài đặt `axios` và `js-cookie` để quản lý Axios Interceptor.
-4. Cấu hình Axios để tự động gắn `Authorization: Bearer <token>` vào mọi request.
-5. Viết lại các hàm ở thư mục `app/actions` hoặc chuyển thành `React Query` (SWR) để gọi thẳng vào API `http://localhost:8000/api/...`.
-6. Chú ý tận dụng `linked_member_id` được trả về từ thông tin User (`/api/users/me`) để làm mốc gọi các API `ancestors` hoặc `network` phù hợp nhất.
+### Bounded Contexts
+
+- **Identity Context** (PostgreSQL): users, clans, clan_members, notifications, auth, RBAC.
+- **Genealogy Context** (ArangoDB): persons, kinships, graphs, merge candidates, custom events, data transfer.
+
+### Cross-Store Consistency
+
+Không có ACID transaction xuyên 2 database. Các operation cross-store (ví dụ: tạo person rồi auto-link user) được thiết kế idempotent với explicit failure handling.

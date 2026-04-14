@@ -19,6 +19,7 @@ from app.entrypoints.api.exceptions import (
     unexpected_exception_handler,
 )
 from app.entrypoints.api.router import api_router
+from app.infrastructure.arango import close_arango, get_arango_db
 from app.infrastructure.config import settings
 from app.infrastructure.database import engine
 from app.infrastructure.logging import setup_logging
@@ -30,8 +31,10 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging(settings.LOG_LEVEL)
     logger.info("Starting %s v%s", settings.PROJECT_NAME, settings.VERSION)
+    await get_arango_db()
     yield
     await engine.dispose()
+    await close_arango()
     logger.info("Shutdown complete")
 
 
@@ -68,6 +71,8 @@ def create_app() -> FastAPI:
     ) -> dict[str, str]:
         try:
             await db.execute(text("SELECT 1"))
+            graph_db = await get_arango_db()
+            await graph_db.version()
         except Exception as exc:
             logger.warning(
                 "Readiness check failed",
@@ -77,7 +82,8 @@ def create_app() -> FastAPI:
 
         return {
             "status": "ok",
-            "database": "up",
+            "postgres": "up",
+            "arangodb": "up",
             "version": settings.VERSION,
         }
 

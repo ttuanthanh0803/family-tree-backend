@@ -4,24 +4,24 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-AssignableClanRole = Literal["admin", "editor", "viewer"]
-ClanRole = Literal["owner", "admin", "editor", "viewer"]
+AssignableClanRole = Literal["editor", "member"]
+ClanRole = Literal["owner", "editor", "member"]
 
 
 class ClanMemberBase(BaseModel):
-    role: ClanRole = "viewer"
-    linked_member_id: UUID | None = None
+    role: ClanRole = "member"
+    linked_person_id: UUID | None = None
 
 
 class ClanMemberCreate(BaseModel):
     user_id: UUID
-    role: AssignableClanRole = "viewer"
-    linked_member_id: UUID | None = None
+    role: AssignableClanRole = "member"
+    linked_person_id: UUID | None = None
 
 
 class ClanMemberUpdate(BaseModel):
     role: AssignableClanRole | None = None
-    linked_member_id: UUID | None = None
+    linked_person_id: UUID | None = None
     is_active: bool | None = None
 
 
@@ -30,7 +30,7 @@ class ClanMemberResponse(BaseModel):
     clan_id: UUID
     user_id: UUID
     role: str
-    linked_member_id: UUID | None = None
+    linked_person_id: UUID | None = None
     is_active: bool
     joined_at: datetime
 

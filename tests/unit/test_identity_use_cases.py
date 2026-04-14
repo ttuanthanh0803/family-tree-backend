@@ -3,9 +3,15 @@ from uuid import uuid4
 import pytest
 
 from app.core.errors import ConflictError, ForbiddenError
-from app.core.models.identity import CreateClan, CreateClanMembership, CreateUser
+from app.core.models.identity import (
+    CreateClan,
+    CreateClanMembership,
+    CreateUser,
+    UpdateClanMembership,
+)
 from app.core.services import auth as auth_app
 from app.core.services import clans as clan_app
+from app.core.services import users as user_app
 from tests.unit.fakes import FakePasswordHasher, FakeTokenService, FakeUnitOfWork
 
 
@@ -24,7 +30,7 @@ async def test_register_user_creates_plain_user_without_clan():
     )
 
     assert user.phone_number == "0987654321"
-    assert user.is_system_admin is False
+    assert user.system_role == "user"
     assert uow.clans.records == {}
     assert uow.clan_members.records == {}
     assert uow.commit_count == 1
@@ -131,7 +137,7 @@ async def test_transfer_clan_owner_demotes_previous_owner():
         data=CreateClan(name="Transfer Owner Clan"),
     )
     await uow.clan_members.create(
-        CreateClanMembership(clan_id=clan.id, user_id=candidate.id, role="viewer")
+        CreateClanMembership(clan_id=clan.id, user_id=candidate.id, role="member")
     )
 
     updated_clan = await clan_app.transfer_clan_owner(
@@ -150,6 +156,62 @@ async def test_transfer_clan_owner_demotes_previous_owner():
     assert updated_clan.owner is not None
     assert updated_clan.owner.id == candidate.id
     assert original_owner_membership is not None
-    assert original_owner_membership.role == "admin"
+    assert original_owner_membership.role == "editor"
     assert candidate_membership is not None
     assert candidate_membership.role == "owner"
+
+
+@pytest.mark.asyncio
+async def test_user_profile_includes_linked_person_id():
+    uow = FakeUnitOfWork()
+    user = await uow.users.create(
+        CreateUser(
+            phone_number="0666000001",
+            hashed_password="hashed::pw",
+            full_name="Profile User",
+        )
+    )
+    clan = await uow.clans.create(
+        CreateClan(name="Profile Clan", created_by=user.id)
+    )
+    linked_person_id = uuid4()
+    await uow.clan_members.create(
+        CreateClanMembership(
+            clan_id=clan.id,
+            user_id=user.id,
+            role="owner",
+            linked_person_id=linked_person_id,
+        )
+    )
+
+    profile = await user_app.get_user_profile(uow, user.id)
+
+    assert len(profile.clans) == 1
+    assert profile.clans[0].linked_person_id == linked_person_id
+
+
+@pytest.mark.asyncio
+async def test_user_profile_linked_person_id_is_none_when_not_set():
+    uow = FakeUnitOfWork()
+    user = await uow.users.create(
+        CreateUser(
+            phone_number="0666000002",
+            hashed_password="hashed::pw",
+            full_name="Unlinked User",
+        )
+    )
+    clan = await uow.clans.create(
+        CreateClan(name="Unlinked Clan", created_by=user.id)
+    )
+    await uow.clan_members.create(
+        CreateClanMembership(
+            clan_id=clan.id,
+            user_id=user.id,
+            role="owner",
+        )
+    )
+
+    profile = await user_app.get_user_profile(uow, user.id)
+
+    assert len(profile.clans) == 1
+    assert profile.clans[0].linked_person_id is None

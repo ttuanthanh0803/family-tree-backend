@@ -15,7 +15,7 @@ class CustomEventRecord:
     event_day: int | None
     is_recurring: bool
     created_by: UUID | None
-    member_ids: list[UUID] = field(default_factory=list)
+    person_ids: list[UUID] = field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -29,7 +29,7 @@ class CreateCustomEvent:
     event_month: int | None = None
     event_day: int | None = None
     is_recurring: bool = False
-    member_ids: list[UUID] = field(default_factory=list)
+    person_ids: list[UUID] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -41,5 +41,5 @@ class UpdateCustomEvent:
     event_month: int | None = None
     event_day: int | None = None
     is_recurring: bool | None = None
-    member_ids: list[UUID] | None = None
+    person_ids: list[UUID] | None = None
     fields_set: set[str] = field(default_factory=set)

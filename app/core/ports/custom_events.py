@@ -19,8 +19,8 @@ class CustomEventRepositoryPort(Protocol):
     async def get(self, event_id: UUID, clan_id: UUID) -> CustomEventRecord | None:
         ...
 
-    async def get_existing_member_ids(
-        self, clan_id: UUID, member_ids: list[UUID]
+    async def get_existing_person_ids(
+        self, clan_id: UUID, person_ids: list[UUID]
     ) -> set[UUID]:
         ...
 

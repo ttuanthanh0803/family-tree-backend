@@ -63,7 +63,7 @@ class UserResponse(UserBase):
     avatar_url: str | None = None
     is_active: bool
     must_change_password: bool
-    is_system_admin: bool
+    system_role: str
     created_at: datetime
     updated_at: datetime
 
@@ -74,6 +74,8 @@ class ClanBrief(BaseModel):
     id: UUID
     name: str
     role: str
+    linked_person_id: UUID | None = None
+    linked_person_avatar_url: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

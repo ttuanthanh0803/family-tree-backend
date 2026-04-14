@@ -7,11 +7,12 @@ from app.entrypoints.api.v1 import (
     custom_events,
     data,
     events,
-    members,
+    graphs,
+    kinships,
+    merge_candidates,
     notifications,
-    relationships,
+    persons,
     stats,
-    tree,
     users,
 )
 
@@ -22,11 +23,12 @@ api_router.include_router(auth.router, prefix="/auth")
 api_router.include_router(users.router, prefix="/users")
 api_router.include_router(clans.router, prefix="/clans")
 api_router.include_router(notifications.router, prefix="/notifications")
+api_router.include_router(persons.router, prefix="/persons")
+api_router.include_router(kinships.router, prefix="/kinships")
+api_router.include_router(graphs.router, prefix="/graphs")
+api_router.include_router(merge_candidates.router, prefix="/merge-candidates")
 
 clan_router = APIRouter()
-clan_router.include_router(members.router, prefix="/members")
-clan_router.include_router(relationships.router, prefix="/relationships")
-clan_router.include_router(tree.router, prefix="/tree")
 clan_router.include_router(stats.router, prefix="/stats")
 clan_router.include_router(events.router, prefix="/events")
 clan_router.include_router(custom_events.router, prefix="/custom-events")

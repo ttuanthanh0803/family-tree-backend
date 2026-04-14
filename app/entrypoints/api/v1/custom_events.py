@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, status
 
 from app.core.models.custom_events import CreateCustomEvent, UpdateCustomEvent
 from app.core.services import custom_events as custom_event_app
-from app.entrypoints.api.dependencies import ClanEditorDep, ClanViewerDep, UnitOfWorkDep
+from app.entrypoints.api.dependencies import ClanEditorDep, ClanMemberDep, UnitOfWorkDep
 from app.entrypoints.api.mappers import to_custom_event_response
 from app.entrypoints.api.schemas.custom_event import (
     CustomEventCreate,
@@ -29,7 +29,7 @@ def _to_create_custom_event(data: CustomEventCreate) -> CreateCustomEvent:
         event_month=data.event_month,
         event_day=data.event_day,
         is_recurring=data.is_recurring,
-        member_ids=list(data.member_ids),
+        person_ids=list(data.person_ids),
     )
 
 
@@ -42,7 +42,7 @@ def _to_update_custom_event(data: CustomEventUpdate) -> UpdateCustomEvent:
         event_month=data.event_month,
         event_day=data.event_day,
         is_recurring=data.is_recurring,
-        member_ids=list(data.member_ids) if data.member_ids is not None else None,
+        person_ids=list(data.person_ids) if data.person_ids is not None else None,
         fields_set=set(data.model_fields_set),
     )
 
@@ -50,7 +50,7 @@ def _to_update_custom_event(data: CustomEventUpdate) -> UpdateCustomEvent:
 @router.get("", response_model=list[CustomEventResponse])
 async def read_custom_events(
     uow: UnitOfWorkDep,
-    cm: ClanViewerDep,
+    cm: ClanMemberDep,
     skip: CustomEventSkip = 0,
     limit: CustomEventLimit = DEFAULT_LIST_LIMIT,
 ) -> list[CustomEventResponse]:
@@ -67,7 +67,7 @@ async def read_custom_events(
 async def read_custom_event(
     event_id: UUID,
     uow: UnitOfWorkDep,
-    cm: ClanViewerDep,
+    cm: ClanMemberDep,
 ) -> CustomEventResponse:
     event = await custom_event_app.get_custom_event(uow, event_id, cm.clan_id)
     return to_custom_event_response(event)

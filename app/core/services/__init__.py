@@ -4,9 +4,11 @@ from app.core.services import (
     clans,
     custom_events,
     data_transfer,
-    genealogy,
+    graphs,
+    kinships,
+    merge_candidates,
     notifications,
-    projections,
+    persons,
     users,
 )
 
@@ -16,8 +18,10 @@ __all__ = [
     "clans",
     "custom_events",
     "data_transfer",
-    "genealogy",
+    "graphs",
+    "kinships",
+    "merge_candidates",
     "notifications",
-    "projections",
+    "persons",
     "users",
 ]

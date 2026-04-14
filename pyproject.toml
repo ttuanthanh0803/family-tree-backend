@@ -16,6 +16,8 @@ dependencies = [
     "bcrypt==4.0.1",
     "python-multipart==0.0.9",
     "lunardate>=0.2.2",
+    "python-arango-async>=1.2.1",
+    "cloudinary>=1.40.0",
 ]
 
 [project.optional-dependencies]

@@ -66,7 +66,7 @@ class SqlAlchemyUserRepository(UserRepositoryPort):
 
     async def get_system_admin(self) -> UserRecord | None:
         result = await self._session.execute(
-            select(User).where(User.is_system_admin == True)  # noqa: E712
+            select(User).where(User.system_role == "admin")
         )
         user = result.scalars().first()
         return to_user_record(user) if user else None
@@ -104,7 +104,7 @@ class SqlAlchemyUserRepository(UserRepositoryPort):
                 ),
             )
             .group_by(User.id)
-            .order_by(User.is_system_admin.desc(), User.created_at.desc())
+            .order_by(User.system_role.asc(), User.created_at.desc())
             .offset(skip)
             .limit(limit)
         )
@@ -353,8 +353,8 @@ class SqlAlchemyClanMembershipRepository(ClanMembershipRepositoryPort):
         )
         return [to_clan_membership_record(item) for item in result.scalars().all()]
 
-    async def get_by_linked_member(
-        self, clan_id: UUID, member_id: UUID
+    async def get_by_linked_person(
+        self, clan_id: UUID, person_id: UUID
     ) -> ClanMembershipRecord | None:
         result = await self._session.execute(
             select(ClanMember)
@@ -362,7 +362,7 @@ class SqlAlchemyClanMembershipRepository(ClanMembershipRepositoryPort):
             .where(
                 and_(
                     ClanMember.clan_id == clan_id,
-                    ClanMember.linked_member_id == member_id,
+                    ClanMember.linked_person_id == person_id,
                 )
             )
         )

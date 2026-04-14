@@ -32,6 +32,25 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
 
+    ARANGO_HOSTS: str = "http://localhost:8529"
+    ARANGO_DATABASE: str = "family_tree_graph"
+    ARANGO_USERNAME: str = "root"
+    ARANGO_PASSWORD: str = "openSesame"
+    ARANGO_GRAPH_NAME: str = "family_tree"
+    ARANGO_BOOTSTRAP: bool = True
+
+    ARANGO_PERSONS_COLLECTION: str = "persons"
+    ARANGO_CLAN_REFS_COLLECTION: str = "clan_refs"
+    ARANGO_KINSHIPS_COLLECTION: str = "kinships"
+    ARANGO_AFFILIATIONS_COLLECTION: str = "person_clan_affiliations"
+    ARANGO_ALIASES_COLLECTION: str = "person_aliases"
+    ARANGO_MERGE_CANDIDATES_COLLECTION: str = "merge_candidates"
+    ARANGO_CUSTOM_EVENTS_COLLECTION: str = "custom_events"
+
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def async_database_url(self) -> str:
@@ -53,6 +72,15 @@ class Settings(BaseSettings):
     @property
     def auth_cookie_max_age_seconds(self) -> int:
         return self.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def arango_hosts_list(self) -> list[str]:
+        return [
+            host.strip()
+            for host in self.ARANGO_HOSTS.split(",")
+            if host.strip()
+        ]
 
     model_config = SettingsConfigDict(
         env_file=".env", case_sensitive=True, extra="ignore"

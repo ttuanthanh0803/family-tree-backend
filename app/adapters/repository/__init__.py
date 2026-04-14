@@ -1,7 +1,4 @@
 from app.adapters.repository import (
-    custom_events,
-    data_transfer,
-    genealogy,
     identity,
     mappers,
     models,
@@ -10,9 +7,6 @@ from app.adapters.repository import (
 )
 
 __all__ = [
-    "custom_events",
-    "data_transfer",
-    "genealogy",
     "identity",
     "mappers",
     "models",

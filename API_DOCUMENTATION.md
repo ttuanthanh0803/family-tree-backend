@@ -59,9 +59,9 @@ Ghi chú:
 
 | Role | Quyền chính |
 | --- | --- |
-| `viewer` | Đọc clan, members, relationships, tree, stats, events, custom events, export data |
-| `editor` | Toàn bộ quyền `viewer` + tạo/sửa/xóa members, relationships, custom events |
-| `admin` | Toàn bộ quyền `editor` + sửa clan, thêm/sửa clan memberships, import data |
+| `viewer` | Đọc clan, persons, kinships, graphs, stats, events, custom events, export data |
+| `editor` | Toàn bộ quyền `viewer` + tạo/sửa/xóa persons, kinships, custom events |
+| `admin` | Toàn bộ quyền `editor` + sửa clan, thêm/sửa clan memberships, import data, review merge candidates |
 | `owner` | Toàn bộ quyền `admin` + xóa clan, xóa clan membership |
 
 Ghi chú:
@@ -109,12 +109,12 @@ Ghi chú:
 - `ClanMemberCreate`
   - `user_id: UUID`
   - `role: "admin" | "editor" | "viewer"` mặc định `viewer`
-  - `linked_member_id?: UUID`
+  - `linked_person_id?: UUID`
 - `ClanMemberUpdate`
   - `role?: "admin" | "editor" | "viewer"`
-  - `linked_member_id?: UUID`
+  - `linked_person_id?: UUID`
   - `is_active?: bool`
-- `MemberCreate`
+- `PersonCreate`
   - `full_name: str`
   - `gender: "male" | "female" | "other"`
   - `birth_year?: int`
@@ -133,10 +133,12 @@ Ghi chú:
   - `phone_number?: str` theo regex `^(0|+84)\d{9,10}$`
   - `occupation?: str`
   - `current_residence?: str`
-- `MemberUpdate`
-  - Cùng field với `MemberCreate`, nhưng tất cả đều optional
-- `RelationshipCreate`
-  - `type: "marriage" | "biological_child" | "adopted_child"`
+  - `affiliation_kind: str = "blood_descendant"`
+  - `is_primary: bool = true`
+- `PersonUpdate`
+  - Cùng field với `PersonCreate`, nhưng không có `affiliation_kind` và `is_primary`
+- `KinshipCreate`
+  - `type: "parent" | "spouse" | "adopted_child" | "marriage" | "biological_child"`
   - `person_a_id: UUID`
   - `person_b_id: UUID`
   - `note?: str`
@@ -148,8 +150,8 @@ Ghi chú:
   - `end_day?: int`
   - `is_active: bool = true`
   - Rule: `person_a_id` và `person_b_id` không được trùng nhau
-- `RelationshipUpdate`
-  - `type?: "marriage" | "biological_child" | "adopted_child"`
+- `KinshipUpdate`
+  - `type?: "parent" | "spouse" | "adopted_child" | "marriage" | "biological_child"`
   - `note?: str`
   - `event_year?: int`
   - `event_month?: int`
@@ -167,11 +169,16 @@ Ghi chú:
   - `event_month?: int`
   - `event_day?: int`
   - `is_recurring: bool = false`
-  - `member_ids: UUID[] = []`
-  - Rule: `member_ids` không được trùng nhau
+  - `person_ids: UUID[] = []`
+  - Rule: `person_ids` không được trùng nhau
 - `CustomEventUpdate`
   - Cùng field với `CustomEventCreate`, nhưng tất cả đều optional
-  - `member_ids?: UUID[]`
+  - `person_ids?: UUID[]`
+- `ApproveMergeCandidateRequest`
+  - `canonical_person_id: UUID`
+  - `note?: str`
+- `RejectMergeCandidateRequest`
+  - `note?: str`
 - `ImportPayload`
   - `version: 2`
   - `persons: ImportMember[]`
@@ -213,27 +220,31 @@ Ghi chú:
   - `clan_id: UUID`
   - `user_id: UUID`
   - `role: str`
-  - `linked_member_id?: UUID`
+  - `linked_person_id?: UUID`
   - `is_active: bool`
   - `joined_at: datetime`
-- `MemberResponse`
-  - toàn bộ field của `MemberCreate`
-  - `id: UUID`
+- `PersonAffiliationResponse`
   - `clan_id: UUID`
+  - `kind: str`
+  - `is_primary: bool`
+- `PersonResponse`
+  - toàn bộ field của `PersonCreate` trừ `affiliation_kind`
+  - `id: UUID`
   - `death_month_lunar?: int`
   - `death_day_lunar?: int`
   - `created_at: datetime`
   - `updated_at: datetime`
-- `RelationshipResponse`
-  - toàn bộ field của `RelationshipCreate`
+  - `affiliations: PersonAffiliationResponse[]`
+  - `can_edit: bool`
+- `KinshipResponse`
+  - toàn bộ field của `KinshipCreate`
   - `id: UUID`
-  - `clan_id: UUID`
   - `created_at: datetime`
   - `updated_at: datetime`
-- `TreeResponse`
-  - `root_id: UUID`
-  - `members: MemberResponse[]`
-  - `relationships: RelationshipResponse[]`
+- `GraphResponse`
+  - `root_person_id: UUID`
+  - `persons: PersonResponse[]`
+  - `kinships: KinshipResponse[]`
 - `StatsResponse`
   - `total: int`
   - `male: int`
@@ -271,9 +282,19 @@ Ghi chú:
   - `event_day?: int`
   - `is_recurring: bool`
   - `created_by?: UUID`
-  - `member_ids: UUID[]`
+  - `person_ids: UUID[]`
   - `created_at: datetime`
   - `updated_at: datetime`
+- `MergeCandidateResponse`
+  - `id: UUID`
+  - `person_ids: UUID[]`
+  - `reasons: str[]`
+  - `status: str`
+  - `auto_merge_safe: bool`
+  - `created_at: datetime`
+  - `reviewed_at?: datetime`
+  - `reviewed_by?: UUID`
+  - `note?: str`
 - `NotificationResponse`
   - `id: UUID`
   - `clan_id?: UUID`
@@ -324,48 +345,59 @@ Ghi chú:
 | `PATCH` | `/api/clans/{clan_id}` | Bearer + clan `admin` | JSON `ClanUpdate` | `200 ClanResponse` | Cập nhật thông tin clan |
 | `DELETE` | `/api/clans/{clan_id}` | Bearer + clan `owner` | Path `clan_id` | `204 No Content` | Xóa clan |
 | `GET` | `/api/clans/{clan_id}/members-link` | Bearer + clan `viewer` | Path `clan_id` | `200 ClanMemberResponse[]` | Danh sách membership giữa user và clan, không phải danh sách family members |
-| `POST` | `/api/clans/{clan_id}/members-link` | Bearer + clan `admin` | JSON `ClanMemberCreate` | `201 ClanMemberResponse` | `linked_member_id` phải thuộc clan, và mỗi member chỉ được link tới tối đa một user |
+| `POST` | `/api/clans/{clan_id}/members-link` | Bearer + clan `admin` | JSON `ClanMemberCreate` | `201 ClanMemberResponse` | `linked_person_id` phải thuộc clan, và mỗi person chỉ được link tới tối đa một user |
 | `PATCH` | `/api/clans/{clan_id}/members-link/{user_id}` | Bearer + clan `admin` | JSON `ClanMemberUpdate` | `200 ClanMemberResponse` | Không thể promote thành `owner`; không thể demote/deactivate owner |
 | `DELETE` | `/api/clans/{clan_id}/members-link/{user_id}` | Bearer + clan `owner` | Path `clan_id`, `user_id` | `204 No Content` | Không thể remove owner của clan |
 
-### Members
+### Persons
 
 | Method | Path | Auth | Request | Response | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/clans/{clan_id}/members` | Bearer + clan `viewer` | Query `skip`, `limit` | `200 MemberResponse[]` | `limit` tối đa `200` |
-| `GET` | `/api/clans/{clan_id}/members/{member_id}` | Bearer + clan `viewer` | Path `member_id` | `200 MemberResponse` | Đọc chi tiết một thành viên |
-| `POST` | `/api/clans/{clan_id}/members` | Bearer + clan `editor` | JSON `MemberCreate` | `201 MemberResponse` | Nếu có `phone_number`, hệ thống có thể tự tạo hoặc link `User` tương ứng; mật khẩu mặc định của user mới sẽ là chính số điện thoại và `must_change_password=true` |
-| `PATCH` | `/api/clans/{clan_id}/members/{member_id}` | Bearer + clan `editor` | JSON `MemberUpdate` | `200 MemberResponse` | Khi thay đổi ngày mất, hệ thống tự tính lại `death_month_lunar` và `death_day_lunar` |
-| `DELETE` | `/api/clans/{clan_id}/members/{member_id}` | Bearer + clan `editor` | Path `member_id` | `204 No Content` | Xóa thành viên khỏi clan |
+| `GET` | `/api/persons` | Bearer + clan `viewer` | Query `clan_id`, `skip`, `limit`, `search`, `scope=clan|visible`, `anchor_person_id?` | `200 PersonResponse[]` | `scope=visible` tìm người có thể nhìn thấy từ `anchor_person_id` trong tối đa 4 hops |
+| `GET` | `/api/persons/{person_id}` | Bearer + clan `viewer` | Path `person_id`, query `clan_id` | `200 PersonResponse` | Đọc chi tiết một person theo visibility của clan hiện tại |
+| `POST` | `/api/persons` | Bearer + clan `editor` | Query `clan_id`, JSON `PersonCreate` | `201 PersonResponse` | Có thể auto-link/create `User` theo `phone_number`; person mới được gắn affiliation vào clan hiện tại |
+| `PATCH` | `/api/persons/{person_id}` | Bearer + clan `editor` | Path `person_id`, query `clan_id`, JSON `PersonUpdate` | `200 PersonResponse` | Chỉ sửa được khi `person.can_edit=true` trong clan hiện tại |
+| `DELETE` | `/api/persons/{person_id}` | Bearer + clan `editor` | Path `person_id`, query `clan_id` | `204 No Content` | Xóa person và dọn liên kết liên quan trong graph |
 
-### Relationships
-
-| Method | Path | Auth | Request | Response | Ghi chú |
-| --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/clans/{clan_id}/relationships` | Bearer + clan `viewer` | Query `skip`, `limit` | `200 RelationshipResponse[]` | `limit` tối đa `200` |
-| `POST` | `/api/clans/{clan_id}/relationships` | Bearer + clan `editor` | JSON `RelationshipCreate` | `201 RelationshipResponse` | Hai member phải tồn tại trong clan; duplicate relationship trả `409` |
-| `PATCH` | `/api/clans/{clan_id}/relationships/{relationship_id}` | Bearer + clan `editor` | JSON `RelationshipUpdate` | `200 RelationshipResponse` | Không đổi được `person_a_id` và `person_b_id` qua endpoint này |
-| `DELETE` | `/api/clans/{clan_id}/relationships/{relationship_id}` | Bearer + clan `editor` | Path `relationship_id` | `204 No Content` | Xóa relationship |
-
-### Tree
+### Kinships
 
 | Method | Path | Auth | Request | Response | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/clans/{clan_id}/tree/{person_id}` | Bearer + clan `viewer` | Path `person_id` | `200 TreeResponse` | Cây gia phả xoay quanh root member |
-| `GET` | `/api/clans/{clan_id}/tree/{person_id}/ancestors` | Bearer + clan `viewer` | Query `max_depth` mặc định `4`, tối đa `6` | `200 TreeResponse` | Chỉ lấy nhánh tổ tiên |
-| `GET` | `/api/clans/{clan_id}/tree/{person_id}/network` | Bearer + clan `viewer` | Query `max_depth` mặc định `2`, tối đa `6` | `200 TreeResponse` | Mạng quan hệ gia đình gần |
+| `GET` | `/api/kinships/{kinship_id}` | Bearer + clan `viewer` | Path `kinship_id`, query `clan_id` | `200 KinshipResponse` | Chỉ đọc được nếu clan hiện tại nhìn thấy cả hai đầu mối quan hệ |
+| `POST` | `/api/kinships` | Bearer + clan `editor` | Query `clan_id`, JSON `KinshipCreate` | `201 KinshipResponse` | Chỉ tạo được khi cả hai person nằm trong write scope của clan hiện tại; duplicate kinship trả `409` |
+| `PATCH` | `/api/kinships/{kinship_id}` | Bearer + clan `editor` | Path `kinship_id`, query `clan_id`, JSON `KinshipUpdate` | `200 KinshipResponse` | Không đổi được `person_a_id` và `person_b_id` qua endpoint này |
+| `DELETE` | `/api/kinships/{kinship_id}` | Bearer + clan `editor` | Path `kinship_id`, query `clan_id` | `204 No Content` | Xóa kinship |
+
+### Graphs
+
+| Method | Path | Auth | Request | Response | Ghi chú |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/graphs/lineage` | Bearer + clan `viewer` | Query `clan_id`, `root_person_id` | `200 GraphResponse` | Đồ thị hậu duệ/xung quanh person gốc |
+| `GET` | `/api/graphs/ancestors` | Bearer + clan `viewer` | Query `clan_id`, `root_person_id`, `max_depth` mặc định `4`, tối đa `4` | `200 GraphResponse` | Chỉ lấy nhánh tổ tiên trong 4 cấp hiển thị |
+| `GET` | `/api/graphs/network` | Bearer + clan `viewer` | Query `clan_id`, `root_person_id`, `max_depth` mặc định `2`, tối đa `4` | `200 GraphResponse` | Mạng quan hệ gần theo traversal graph |
+| `GET` | `/api/graphs/stats` | Bearer + clan `viewer` | Query `clan_id` | `200 StatsResponse` | Thống kê clan hiện tại từ graph backend |
+| `GET` | `/api/graphs/events` | Bearer + clan `viewer` | Query `clan_id` | `200 EventsResponse` | Sinh nhật và ngày giỗ sắp tới từ graph backend |
+
+### Merge Candidates
+
+| Method | Path | Auth | Request | Response | Ghi chú |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/merge-candidates` | Bearer + clan `admin` | Query `clan_id`, `skip`, `limit` | `200 MergeCandidateResponse[]` | Danh sách candidate cần review trong mô hình hybrid-merge |
+| `GET` | `/api/merge-candidates/{candidate_id}` | Bearer + clan `admin` | Path `candidate_id`, query `clan_id` | `200 MergeCandidateResponse` | Đọc chi tiết một candidate |
+| `POST` | `/api/merge-candidates/{candidate_id}/approve` | Bearer + clan `admin` | Path `candidate_id`, query `clan_id`, JSON `ApproveMergeCandidateRequest` | `200 MergeCandidateResponse` | Chọn `canonical_person_id`, repoint aliases/affiliations/kinships về canonical person |
+| `POST` | `/api/merge-candidates/{candidate_id}/reject` | Bearer + clan `admin` | Path `candidate_id`, query `clan_id`, JSON `RejectMergeCandidateRequest` | `200 MergeCandidateResponse` | Đánh dấu candidate không merge |
 
 ### Stats
 
 | Method | Path | Auth | Request | Response | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/clans/{clan_id}/stats` | Bearer + clan `viewer` | - | `200 StatsResponse` | Thống kê tổng quan theo clan |
+| `GET` | `/api/clans/{clan_id}/stats` | Bearer + clan `viewer` | - | `200 StatsResponse` | Compatibility endpoint, nội bộ dùng graph backend mới |
 
 ### Events
 
 | Method | Path | Auth | Request | Response | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/clans/{clan_id}/events` | Bearer + clan `viewer` | - | `200 EventsResponse` | Trả về sinh nhật sắp tới và ngày giỗ sắp tới dựa trên ngày hệ thống hiện tại |
+| `GET` | `/api/clans/{clan_id}/events` | Bearer + clan `viewer` | - | `200 EventsResponse` | Compatibility endpoint, nội bộ dùng graph backend mới |
 
 ### Custom Events
 
@@ -373,8 +405,8 @@ Ghi chú:
 | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/clans/{clan_id}/custom-events` | Bearer + clan `viewer` | Query `skip`, `limit` | `200 CustomEventResponse[]` | `limit` tối đa `200` |
 | `GET` | `/api/clans/{clan_id}/custom-events/{event_id}` | Bearer + clan `viewer` | Path `event_id` | `200 CustomEventResponse` | Đọc chi tiết event |
-| `POST` | `/api/clans/{clan_id}/custom-events` | Bearer + clan `editor` | JSON `CustomEventCreate` | `201 CustomEventResponse` | `member_ids` phải unique và mọi member phải thuộc clan |
-| `PATCH` | `/api/clans/{clan_id}/custom-events/{event_id}` | Bearer + clan `editor` | JSON `CustomEventUpdate` | `200 CustomEventResponse` | Nếu có `member_ids`, danh sách mới cũng phải hợp lệ trong clan |
+| `POST` | `/api/clans/{clan_id}/custom-events` | Bearer + clan `editor` | JSON `CustomEventCreate` | `201 CustomEventResponse` | `person_ids` phải unique và mọi person phải có affiliation với clan |
+| `PATCH` | `/api/clans/{clan_id}/custom-events/{event_id}` | Bearer + clan `editor` | JSON `CustomEventUpdate` | `200 CustomEventResponse` | Nếu có `person_ids`, danh sách mới cũng phải hợp lệ trong clan |
 | `DELETE` | `/api/clans/{clan_id}/custom-events/{event_id}` | Bearer + clan `editor` | Path `event_id` | `204 No Content` | Xóa event |
 
 ### Data Transfer
@@ -389,7 +421,7 @@ Shape export trả về:
 - `version`
 - `timestamp`
 - `persons[]`: gần giống `ImportMember`
-- `relationships[]`: gần giống `ImportRelationship`
+- `relationships[]`: gần giống `ImportRelationship` và sẽ được import thành `kinships`
 
 ### Notifications
 
@@ -402,13 +434,13 @@ Shape export trả về:
 ## Ghi chú nghiệp vụ quan trọng
 
 - `system admin` được tạo một lần bằng script `python scripts/bootstrap_system_admin.py --phone-number ... --password ... --full-name ...`.
-- Public registration đã bị tắt; user thường chỉ được tạo bởi `system admin` hoặc được auto-create nội bộ khi thêm `Member` có `phone_number`.
+- Public registration đã bị tắt; user thường chỉ được tạo bởi `system admin` hoặc được auto-create nội bộ khi thêm `Person` có `phone_number`.
 - `POST /api/users` là luồng provision user dành riêng cho `system admin`.
 - `POST /api/clans` là luồng provision clan dành riêng cho `system admin`; owner của clan được chỉ định qua `owner_user_id`.
-- Tạo member có `phone_number` có thể tạo luôn user đăng nhập tương ứng nếu số điện thoại đó chưa có trong hệ thống.
-- User auto-create từ member phone luôn là user thường, không bao giờ là `system admin`.
-- Quan hệ `members-link` dùng để nối `User` với `Member` trong clan, không phải dữ liệu cây phả hệ.
+- Tạo person có `phone_number` có thể tạo luôn user đăng nhập tương ứng nếu số điện thoại đó chưa có trong hệ thống.
+- User auto-create từ person phone luôn là user thường, không bao giờ là `system admin`.
+- Quan hệ `members-link` dùng để nối `User` với `Person` trong clan, không phải dữ liệu cây phả hệ.
 - `PATCH /api/users/{user_id}` chỉ cho phép sửa profile của chính mình dù endpoint có `user_id`.
 - `PATCH /api/users/{user_id}/status` dùng query param `is_active`, không có JSON body.
-- `RelationshipUpdate` không hỗ trợ đổi hai đầu quan hệ.
+- `KinshipUpdate` không hỗ trợ đổi hai đầu quan hệ.
 - `ImportPayload` được validate chặt trước khi import: version, person IDs, relationship references và duplicate relationships.

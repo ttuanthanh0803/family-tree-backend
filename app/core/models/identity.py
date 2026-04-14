@@ -14,7 +14,7 @@ class UserRecord:
     must_change_password: bool
     created_at: datetime
     updated_at: datetime
-    is_system_admin: bool = False
+    system_role: str = "user"
 
 
 @dataclass(slots=True)
@@ -25,7 +25,7 @@ class CreateUser:
     avatar_url: str | None = None
     is_active: bool = True
     must_change_password: bool = False
-    is_system_admin: bool = False
+    system_role: str = "user"
 
 
 @dataclass(slots=True)
@@ -36,7 +36,7 @@ class UpdateUser:
     is_active: bool | None = None
     hashed_password: str | None = None
     must_change_password: bool | None = None
-    is_system_admin: bool | None = None
+    system_role: str | None = None
     fields_set: set[str] = field(default_factory=set)
 
 
@@ -73,7 +73,7 @@ class ClanMembershipRecord:
     clan_id: UUID
     user_id: UUID
     role: str
-    linked_member_id: UUID | None
+    linked_person_id: UUID | None
     is_active: bool
     joined_at: datetime
     clan_name: str | None = None
@@ -104,15 +104,15 @@ class AdminClanListItem:
 class CreateClanMembership:
     clan_id: UUID
     user_id: UUID
-    role: str = "viewer"
-    linked_member_id: UUID | None = None
+    role: str = "member"
+    linked_person_id: UUID | None = None
     is_active: bool = True
 
 
 @dataclass(slots=True)
 class UpdateClanMembership:
     role: str | None = None
-    linked_member_id: UUID | None = None
+    linked_person_id: UUID | None = None
     is_active: bool | None = None
     fields_set: set[str] = field(default_factory=set)
 
@@ -122,6 +122,8 @@ class ClanBriefRecord:
     id: UUID
     name: str
     role: str
+    linked_person_id: UUID | None = None
+    linked_person_avatar_url: str | None = None
 
 
 @dataclass(slots=True)

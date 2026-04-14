@@ -47,7 +47,7 @@ async def test_cannot_update_other_user(client: AsyncClient):
     add_resp = await client.post(
         f"/api/clans/{clan_id}/members-link",
         headers={"Authorization": f"Bearer {owner_token}"},
-        json={"user_id": other_user_id, "role": "viewer"},
+        json={"user_id": other_user_id, "role": "member"},
     )
     assert add_resp.status_code == 201
 
@@ -69,7 +69,7 @@ async def test_owner_can_toggle_shared_user_status(client: AsyncClient):
     add_resp = await client.post(
         f"/api/clans/{clan_id}/members-link",
         headers={"Authorization": f"Bearer {owner_token}"},
-        json={"user_id": shared_user_id, "role": "viewer"},
+        json={"user_id": shared_user_id, "role": "member"},
     )
     assert add_resp.status_code == 201
 
@@ -94,7 +94,7 @@ async def test_viewer_cannot_toggle_other_user_status(client: AsyncClient):
     add_resp = await client.post(
         f"/api/clans/{clan_id}/members-link",
         headers={"Authorization": f"Bearer {owner_token}"},
-        json={"user_id": viewer_user_id, "role": "viewer"},
+        json={"user_id": viewer_user_id, "role": "member"},
     )
     assert add_resp.status_code == 201
 

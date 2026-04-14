@@ -11,6 +11,7 @@ from app.adapters.clients.security import PasswordHasherAdapter
 from app.adapters.repository.unit_of_work import SqlAlchemyUnitOfWork
 from app.core.errors import ApplicationError
 from app.core.services import auth as auth_app
+from app.infrastructure.arango import get_arango_db
 from app.infrastructure.database import async_session_maker, engine
 
 
@@ -25,8 +26,9 @@ def parse_args() -> argparse.Namespace:
 
 
 async def bootstrap_system_admin(args: argparse.Namespace) -> None:
+    graph_db = await get_arango_db()
     async with async_session_maker() as session:
-        uow = SqlAlchemyUnitOfWork(session)
+        uow = SqlAlchemyUnitOfWork(session, graph_db)
         user = await auth_app.create_system_admin(
             uow,
             PasswordHasherAdapter(),

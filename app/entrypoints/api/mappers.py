@@ -1,13 +1,11 @@
 from app.core.models.custom_events import CustomEventRecord
 from app.core.models.data_transfer import ExportDataset
-from app.core.models.genealogy import (
-    EventMemberRecord,
+from app.core.models.graphs import (
+    EventPersonRecord,
     FamilyEventsSummary,
     GenerationStatRecord,
-    MemberRecord,
-    RelationshipRecord,
+    GraphSnapshot,
     StatsSummary,
-    TreeSnapshot,
 )
 from app.core.models.identity import (
     AdminClanListItem,
@@ -18,7 +16,10 @@ from app.core.models.identity import (
     UserProfile,
     UserRecord,
 )
+from app.core.models.kinships import KinshipRecord
+from app.core.models.merge_candidates import MergeCandidateRecord
 from app.core.models.notifications import NotificationRecord
+from app.core.models.persons import PersonAffiliationRecord, PersonRecord
 from app.entrypoints.api.schemas.admin import (
     AdminClanResponse,
     AdminDashboardResponse,
@@ -29,11 +30,15 @@ from app.entrypoints.api.schemas.clan import ClanResponse
 from app.entrypoints.api.schemas.clan_member import ClanMemberResponse
 from app.entrypoints.api.schemas.custom_event import CustomEventResponse
 from app.entrypoints.api.schemas.events import EventMember, EventsResponse
-from app.entrypoints.api.schemas.member import MemberResponse
+from app.entrypoints.api.schemas.graph import GraphResponse
+from app.entrypoints.api.schemas.kinship import KinshipResponse
+from app.entrypoints.api.schemas.merge_candidate import MergeCandidateResponse
 from app.entrypoints.api.schemas.notification import NotificationResponse
-from app.entrypoints.api.schemas.relationship import RelationshipResponse
+from app.entrypoints.api.schemas.person import (
+    PersonAffiliationResponse,
+    PersonResponse,
+)
 from app.entrypoints.api.schemas.stats import GenerationStat, StatsResponse
-from app.entrypoints.api.schemas.tree import TreeResponse
 from app.entrypoints.api.schemas.user import ClanBrief, UserMeResponse, UserResponse
 
 
@@ -66,7 +71,7 @@ def to_custom_event_response(event: CustomEventRecord) -> CustomEventResponse:
         event_day=event.event_day,
         is_recurring=event.is_recurring,
         created_by=event.created_by,
-        member_ids=list(event.member_ids),
+        person_ids=list(event.person_ids),
         created_at=event.created_at,
         updated_at=event.updated_at,
     )
@@ -122,64 +127,72 @@ def export_dataset_to_dict(dataset: ExportDataset) -> dict[str, object]:
     }
 
 
-def to_member_response(member: MemberRecord) -> MemberResponse:
-    return MemberResponse(
-        id=member.id,
-        clan_id=member.clan_id,
-        full_name=member.full_name,
-        gender=member.gender,
-        birth_year=member.birth_year,
-        birth_month=member.birth_month,
-        birth_day=member.birth_day,
-        death_year=member.death_year,
-        death_month=member.death_month,
-        death_day=member.death_day,
-        death_month_lunar=member.death_month_lunar,
-        death_day_lunar=member.death_day_lunar,
-        is_deceased=member.is_deceased,
-        is_in_law=member.is_in_law,
-        birth_order=member.birth_order,
-        generation=member.generation,
-        other_names=member.other_names,
-        avatar_url=member.avatar_url,
-        note=member.note,
-        phone_number=member.phone_number,
-        occupation=member.occupation,
-        current_residence=member.current_residence,
-        created_at=member.created_at,
-        updated_at=member.updated_at,
+def to_person_affiliation_response(
+    affiliation: PersonAffiliationRecord,
+) -> PersonAffiliationResponse:
+    return PersonAffiliationResponse(
+        clan_id=affiliation.clan_id,
+        kind=affiliation.kind,
+        is_primary=affiliation.is_primary,
     )
 
 
-def to_relationship_response(
-    relationship: RelationshipRecord,
-) -> RelationshipResponse:
-    return RelationshipResponse(
-        id=relationship.id,
-        clan_id=relationship.clan_id,
-        type=relationship.type,
-        person_a_id=relationship.person_a_id,
-        person_b_id=relationship.person_b_id,
-        note=relationship.note,
-        event_year=relationship.event_year,
-        event_month=relationship.event_month,
-        event_day=relationship.event_day,
-        end_year=relationship.end_year,
-        end_month=relationship.end_month,
-        end_day=relationship.end_day,
-        is_active=relationship.is_active,
-        created_at=relationship.created_at,
-        updated_at=relationship.updated_at,
-    )
-
-
-def to_tree_response(tree: TreeSnapshot) -> TreeResponse:
-    return TreeResponse(
-        root_id=tree.root_id,
-        members=[to_member_response(item) for item in tree.members],
-        relationships=[
-            to_relationship_response(item) for item in tree.relationships
+def to_person_response(person: PersonRecord) -> PersonResponse:
+    return PersonResponse(
+        id=person.id,
+        full_name=person.full_name,
+        gender=person.gender,
+        birth_year=person.birth_year,
+        birth_month=person.birth_month,
+        birth_day=person.birth_day,
+        death_year=person.death_year,
+        death_month=person.death_month,
+        death_day=person.death_day,
+        death_month_lunar=person.death_month_lunar,
+        death_day_lunar=person.death_day_lunar,
+        is_deceased=person.is_deceased,
+        is_in_law=person.is_in_law,
+        birth_order=person.birth_order,
+        generation=person.generation,
+        other_names=person.other_names,
+        avatar_url=person.avatar_url,
+        note=person.note,
+        phone_number=person.phone_number,
+        occupation=person.occupation,
+        current_residence=person.current_residence,
+        created_at=person.created_at,
+        updated_at=person.updated_at,
+        affiliations=[
+            to_person_affiliation_response(item) for item in person.affiliations
         ],
+        can_edit=person.can_edit,
+    )
+
+
+def to_kinship_response(kinship: KinshipRecord) -> KinshipResponse:
+    return KinshipResponse(
+        id=kinship.id,
+        type=kinship.type,
+        person_a_id=kinship.person_a_id,
+        person_b_id=kinship.person_b_id,
+        note=kinship.note,
+        event_year=kinship.event_year,
+        event_month=kinship.event_month,
+        event_day=kinship.event_day,
+        end_year=kinship.end_year,
+        end_month=kinship.end_month,
+        end_day=kinship.end_day,
+        is_active=kinship.is_active,
+        created_at=kinship.created_at,
+        updated_at=kinship.updated_at,
+    )
+
+
+def to_graph_response(graph: GraphSnapshot) -> GraphResponse:
+    return GraphResponse(
+        root_person_id=graph.root_person_id,
+        persons=[to_person_response(item) for item in graph.persons],
+        kinships=[to_kinship_response(item) for item in graph.kinships],
     )
 
 
@@ -204,19 +217,19 @@ def to_stats_response(stats: StatsSummary) -> StatsResponse:
     )
 
 
-def to_event_member_response(member: EventMemberRecord) -> EventMember:
+def to_event_member_response(person: EventPersonRecord) -> EventMember:
     return EventMember(
-        id=member.id,
-        full_name=member.full_name,
-        birth_year=member.birth_year,
-        birth_month=member.birth_month,
-        birth_day=member.birth_day,
-        death_year=member.death_year,
-        death_month=member.death_month,
-        death_day=member.death_day,
-        death_month_lunar=member.death_month_lunar,
-        death_day_lunar=member.death_day_lunar,
-        is_deceased=member.is_deceased,
+        id=person.id,
+        full_name=person.full_name,
+        birth_year=person.birth_year,
+        birth_month=person.birth_month,
+        birth_day=person.birth_day,
+        death_year=person.death_year,
+        death_month=person.death_month,
+        death_day=person.death_day,
+        death_month_lunar=person.death_month_lunar,
+        death_day_lunar=person.death_day_lunar,
+        is_deceased=person.is_deceased,
     )
 
 
@@ -229,6 +242,22 @@ def to_events_response(events: FamilyEventsSummary) -> EventsResponse:
             to_event_member_response(item)
             for item in events.upcoming_death_anniversaries
         ],
+    )
+
+
+def to_merge_candidate_response(
+    candidate: MergeCandidateRecord,
+) -> MergeCandidateResponse:
+    return MergeCandidateResponse(
+        id=candidate.id,
+        person_ids=list(candidate.person_ids),
+        reasons=list(candidate.reasons),
+        status=candidate.status,
+        auto_merge_safe=candidate.auto_merge_safe,
+        created_at=candidate.created_at,
+        reviewed_at=candidate.reviewed_at,
+        reviewed_by=candidate.reviewed_by,
+        note=candidate.note,
     )
 
 
@@ -252,7 +281,7 @@ def to_clan_membership_response(
         clan_id=membership.clan_id,
         user_id=membership.user_id,
         role=membership.role,
-        linked_member_id=membership.linked_member_id,
+        linked_person_id=membership.linked_person_id,
         is_active=membership.is_active,
         joined_at=membership.joined_at,
     )
@@ -266,7 +295,7 @@ def to_user_response(user: UserRecord) -> UserResponse:
         avatar_url=user.avatar_url,
         is_active=user.is_active,
         must_change_password=user.must_change_password,
-        is_system_admin=user.is_system_admin,
+        system_role=user.system_role,
         created_at=user.created_at,
         updated_at=user.updated_at,
     )
@@ -281,11 +310,17 @@ def to_user_me_response(profile: UserProfile) -> UserMeResponse:
         avatar_url=user.avatar_url,
         is_active=user.is_active,
         must_change_password=user.must_change_password,
-        is_system_admin=user.is_system_admin,
+        system_role=user.system_role,
         created_at=user.created_at,
         updated_at=user.updated_at,
         clans=[
-            ClanBrief(id=clan.id, name=clan.name, role=clan.role)
+            ClanBrief(
+                id=clan.id,
+                name=clan.name,
+                role=clan.role,
+                linked_person_id=clan.linked_person_id,
+                linked_person_avatar_url=clan.linked_person_avatar_url,
+            )
             for clan in profile.clans
         ],
     )
@@ -319,7 +354,7 @@ def to_admin_user_list_item_response(
         avatar_url=user.avatar_url,
         is_active=user.is_active,
         must_change_password=user.must_change_password,
-        is_system_admin=user.is_system_admin,
+        system_role=user.system_role,
         created_at=user.created_at,
         updated_at=user.updated_at,
         clan_count=item.clan_count,

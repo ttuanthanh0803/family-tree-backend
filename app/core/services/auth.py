@@ -14,6 +14,7 @@ from app.core.models.identity import (
     UpdateUser,
     UserRecord,
 )
+from app.core.models.roles import SystemRole
 from app.core.ports.security import PasswordHasherPort, TokenServicePort
 from app.core.ports.unit_of_work import UnitOfWorkPort
 
@@ -71,7 +72,7 @@ async def _create_user(
     password_hasher: PasswordHasherPort,
     data: CreateManagedUserInput,
     *,
-    is_system_admin: bool,
+    system_role: str = SystemRole.USER,
 ) -> UserRecord:
     normalized_phone_number = _normalize_required_text(
         data.phone_number, "phone number"
@@ -80,7 +81,7 @@ async def _create_user(
     normalized_avatar_url = _normalize_optional_text(data.avatar_url)
 
     await _ensure_phone_number_available(uow, normalized_phone_number)
-    if is_system_admin and await uow.users.get_system_admin():
+    if system_role == SystemRole.ADMIN and await uow.users.get_system_admin():
         raise ConflictError("A system admin already exists in the system.")
 
     user = await uow.users.create(
@@ -91,7 +92,7 @@ async def _create_user(
             avatar_url=normalized_avatar_url,
             is_active=data.is_active,
             must_change_password=data.must_change_password,
-            is_system_admin=is_system_admin,
+            system_role=system_role,
         )
     )
     await uow.commit()
@@ -110,7 +111,6 @@ async def register_user(
             full_name=data.full_name,
             must_change_password=False,
         ),
-        is_system_admin=False,
     )
 
 
@@ -119,12 +119,7 @@ async def create_managed_user(
     password_hasher: PasswordHasherPort,
     data: CreateManagedUserInput,
 ) -> UserRecord:
-    return await _create_user(
-        uow,
-        password_hasher,
-        data,
-        is_system_admin=False,
-    )
+    return await _create_user(uow, password_hasher, data)
 
 
 async def create_system_admin(
@@ -136,7 +131,7 @@ async def create_system_admin(
         uow,
         password_hasher,
         data,
-        is_system_admin=True,
+        system_role=SystemRole.ADMIN,
     )
 
 

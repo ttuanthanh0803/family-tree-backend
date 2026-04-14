@@ -15,10 +15,10 @@ from app.core.models.identity import (
     UpdateClan,
     UpdateClanMembership,
 )
+from app.core.models.roles import ASSIGNABLE_CLAN_ROLES, ClanRole
 from app.core.ports.unit_of_work import UnitOfWorkPort
 
-ASSIGNABLE_CLAN_ROLES = {"admin", "editor", "viewer"}
-CLAN_OWNER_ROLE = "owner"
+CLAN_OWNER_ROLE = ClanRole.OWNER
 
 
 def _normalize_optional_text(value: str | None) -> str | None:
@@ -162,7 +162,7 @@ async def transfer_clan_owner(
         await uow.clan_members.update(
             clan_id,
             current_owner.user_id,
-            UpdateClanMembership(role="admin", fields_set={"role"}),
+            UpdateClanMembership(role=ClanRole.EDITOR, fields_set={"role"}),
         )
 
     if target_membership:
@@ -227,23 +227,24 @@ async def _ensure_user_exists(uow: UnitOfWorkPort, user_id: UUID) -> None:
         raise NotFoundError("User not found")
 
 
-async def _validate_linked_member(
+async def _validate_linked_person(
     uow: UnitOfWorkPort,
     *,
     clan_id: UUID,
-    linked_member_id: UUID | None,
+    linked_person_id: UUID | None,
     user_id: UUID | None = None,
 ) -> None:
-    if linked_member_id is None:
+    if linked_person_id is None:
         return
 
-    member = await uow.members.get(linked_member_id, clan_id)
-    if not member:
-        raise NotFoundError("Linked member not found in this clan")
+    if not await uow.persons.has_affiliation(linked_person_id, clan_id):
+        raise NotFoundError("Linked person not found in this clan")
 
-    existing_link = await uow.clan_members.get_by_linked_member(clan_id, linked_member_id)
+    existing_link = await uow.clan_members.get_by_linked_person(
+        clan_id, linked_person_id
+    )
     if existing_link and existing_link.user_id != user_id:
-        raise ConflictError("This family member is already linked to another user")
+        raise ConflictError("This person is already linked to another user")
 
 
 async def add_clan_member(
@@ -256,10 +257,10 @@ async def add_clan_member(
         raise BadRequestError("Owner role can only be assigned during clan creation")
 
     await _ensure_user_exists(uow, data.user_id)
-    await _validate_linked_member(
+    await _validate_linked_person(
         uow,
         clan_id=clan_id,
-        linked_member_id=data.linked_member_id,
+        linked_person_id=data.linked_person_id,
         user_id=data.user_id,
     )
     existing = await uow.clan_members.get_by_clan_and_user(clan_id, data.user_id)
@@ -271,7 +272,7 @@ async def add_clan_member(
             clan_id=clan_id,
             user_id=data.user_id,
             role=data.role,
-            linked_member_id=data.linked_member_id,
+            linked_person_id=data.linked_person_id,
             is_active=data.is_active,
         )
     )
@@ -299,11 +300,11 @@ async def update_clan_member(
     if "role" in data.fields_set and data.role not in ASSIGNABLE_CLAN_ROLES:
         raise BadRequestError("Owner role can only be assigned during clan creation")
 
-    if "linked_member_id" in data.fields_set:
-        await _validate_linked_member(
+    if "linked_person_id" in data.fields_set:
+        await _validate_linked_person(
             uow,
             clan_id=clan_id,
-            linked_member_id=data.linked_member_id,
+            linked_person_id=data.linked_person_id,
             user_id=user_id,
         )
 

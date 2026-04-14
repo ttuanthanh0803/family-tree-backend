@@ -10,11 +10,7 @@ from app.adapters.repository.models import (  # noqa: F401
     Base,
     Clan,
     ClanMember,
-    Event,
-    EventMember,
-    Member,
     Notification,
-    Relationship,
     User,
 )
 from app.infrastructure.config import settings

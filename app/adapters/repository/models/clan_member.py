@@ -21,7 +21,7 @@ class ClanMember(BaseModel):
 
     __table_args__ = (
         UniqueConstraint("clan_id", "user_id", name="uq_clan_user"),
-        UniqueConstraint("linked_member_id", name="uq_clan_member_link"),
+        UniqueConstraint("linked_person_id", name="uq_clan_person_link"),
         Index(
             "uq_clan_single_active_owner",
             "clan_id",
@@ -30,7 +30,7 @@ class ClanMember(BaseModel):
             sqlite_where=text("role = 'owner' AND is_active = 1"),
         ),
         CheckConstraint(
-            "role IN ('owner', 'admin', 'editor', 'viewer')",
+            "role IN ('owner', 'editor', 'member')",
             name="ck_clan_members_role",
         ),
     )
@@ -42,11 +42,9 @@ class ClanMember(BaseModel):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     role: Mapped[str] = mapped_column(
-        String, nullable=False, server_default="'viewer'", default="viewer"
+        String, nullable=False, server_default="'member'", default="member"
     )
-    linked_member_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("members.id", ondelete="SET NULL"), default=None
-    )
+    linked_person_id: Mapped[UUID | None] = mapped_column(default=None)
     is_active: Mapped[bool] = mapped_column(
         nullable=False, server_default="true", default=True
     )
@@ -56,4 +54,3 @@ class ClanMember(BaseModel):
 
     clan = relationship("Clan", lazy="selectin")
     user = relationship("User", lazy="selectin")
-    linked_member = relationship("Member", lazy="selectin")

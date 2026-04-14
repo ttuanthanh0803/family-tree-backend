@@ -109,12 +109,3 @@ async def get_auth_token(
     return token
 
 
-async def create_test_member(
-    client: AsyncClient, token: str, clan_id: str, name: str
-) -> str:
-    resp = await client.post(
-        f"/api/clans/{clan_id}/members",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"full_name": name, "gender": "male"},
-    )
-    return resp.json()["id"]

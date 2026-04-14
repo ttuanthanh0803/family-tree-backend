@@ -83,7 +83,7 @@ async def test_system_admin_can_create_user(client: AsyncClient):
     assert response.status_code == 201
     data = response.json()
     assert data["phone_number"] == "0123456788"
-    assert data["is_system_admin"] is False
+    assert data["system_role"] == "user"
     assert "id" in data
 
 

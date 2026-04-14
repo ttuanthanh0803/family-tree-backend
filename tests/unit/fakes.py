@@ -4,23 +4,6 @@ from dataclasses import replace
 from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
-from app.core.models.custom_events import (
-    CreateCustomEvent,
-    CustomEventRecord,
-    UpdateCustomEvent,
-)
-from app.core.models.data_transfer import ExportDataset, ImportDataset
-from app.core.models.genealogy import (
-    CreateMember,
-    CreateRelationship,
-    FamilyEventsSummary,
-    MemberRecord,
-    RelationshipRecord,
-    StatsSummary,
-    TreeSnapshot,
-    UpdateMember,
-    UpdateRelationship,
-)
 from app.core.models.identity import (
     AdminClanListItem,
     AdminUserListItem,
@@ -138,7 +121,7 @@ class FakeUserRepository:
 
     async def get_system_admin(self) -> UserRecord | None:
         return next(
-            (item for item in self.records.values() if item.is_system_admin),
+            (item for item in self.records.values() if item.system_role == "admin"),
             None,
         )
 
@@ -153,7 +136,7 @@ class FakeUserRepository:
             must_change_password=data.must_change_password,
             created_at=utc_now(),
             updated_at=utc_now(),
-            is_system_admin=data.is_system_admin,
+            system_role=data.system_role,
         )
         self.records[record.id] = record
         return record
@@ -174,7 +157,7 @@ class FakeUserRepository:
             item for item in self.records.values() if self._matches_search(item, search)
         ]
         items.sort(
-            key=lambda item: (item.is_system_admin, item.created_at),
+            key=lambda item: (item.system_role == "admin", item.created_at),
             reverse=True,
         )
         sliced_items = items[skip : skip + limit]
@@ -378,14 +361,14 @@ class FakeClanMembershipRepository:
             if item.clan_id == clan_id
         ]
 
-    async def get_by_linked_member(
-        self, clan_id: UUID, member_id: UUID
+    async def get_by_linked_person(
+        self, clan_id: UUID, person_id: UUID
     ) -> ClanMembershipRecord | None:
         return next(
             (
                 item
                 for item in self.records.values()
-                if item.clan_id == clan_id and item.linked_member_id == member_id
+                if item.clan_id == clan_id and item.linked_person_id == person_id
             ),
             None,
         )
@@ -402,7 +385,7 @@ class FakeClanMembershipRepository:
             clan_id=data.clan_id,
             user_id=data.user_id,
             role=data.role,
-            linked_member_id=data.linked_member_id,
+            linked_person_id=data.linked_person_id,
             is_active=data.is_active,
             joined_at=utc_now(),
             clan_name=(
@@ -443,290 +426,18 @@ class FakeClanMembershipRepository:
         return sum(1 for item in self.records.values() if item.is_active)
 
 
-class FakeMemberRepository:
-    def __init__(self) -> None:
-        self.records: dict[UUID, MemberRecord] = {}
-
-    async def get(self, member_id: UUID, clan_id: UUID) -> MemberRecord | None:
-        record = self.records.get(member_id)
-        if record and record.clan_id == clan_id:
-            return record
+class FakePersonRepository:
+    async def get(self, person_id, viewer_clan_id):
         return None
-
-    async def list(
-        self, clan_id: UUID, *, skip: int = 0, limit: int = 100
-    ) -> list[MemberRecord]:
-        items = [item for item in self.records.values() if item.clan_id == clan_id]
-        items.sort(key=lambda item: item.created_at)
-        return items[skip : skip + limit]
-
-    async def get_by_phone(
-        self, phone_number: str, clan_id: UUID
-    ) -> MemberRecord | None:
-        return next(
-            (
-                item
-                for item in self.records.values()
-                if item.clan_id == clan_id and item.phone_number == phone_number
-            ),
-            None,
-        )
-
-    async def create(self, clan_id: UUID, data: CreateMember) -> MemberRecord:
-        record = MemberRecord(
-            id=uuid4(),
-            clan_id=clan_id,
-            full_name=data.full_name,
-            gender=data.gender,
-            birth_year=data.birth_year,
-            birth_month=data.birth_month,
-            birth_day=data.birth_day,
-            death_year=data.death_year,
-            death_month=data.death_month,
-            death_day=data.death_day,
-            death_month_lunar=data.death_month_lunar,
-            death_day_lunar=data.death_day_lunar,
-            is_deceased=data.is_deceased,
-            is_in_law=data.is_in_law,
-            birth_order=data.birth_order,
-            generation=data.generation,
-            other_names=data.other_names,
-            avatar_url=data.avatar_url,
-            note=data.note,
-            phone_number=data.phone_number,
-            occupation=data.occupation,
-            current_residence=data.current_residence,
-            created_at=utc_now(),
-            updated_at=utc_now(),
-        )
-        self.records[record.id] = record
-        return record
-
-    async def update(
-        self, member_id: UUID, clan_id: UUID, data: UpdateMember
-    ) -> MemberRecord:
-        current = self.records[member_id]
-        updated = current
-        for field_name in data.fields_set:
-            updated = replace(updated, **{field_name: getattr(data, field_name)})
-        updated = replace(updated, updated_at=utc_now())
-        self.records[member_id] = updated
-        return updated
-
-    async def delete(self, member_id: UUID, clan_id: UUID) -> bool:
-        record = await self.get(member_id, clan_id)
-        if record is None:
-            return False
-        del self.records[member_id]
-        return True
-
-
-class FakeRelationshipRepository:
-    def __init__(self) -> None:
-        self.records: dict[UUID, RelationshipRecord] = {}
-
-    async def get(
-        self, relationship_id: UUID, clan_id: UUID
-    ) -> RelationshipRecord | None:
-        record = self.records.get(relationship_id)
-        if record and record.clan_id == clan_id:
-            return record
-        return None
-
-    async def list(
-        self, clan_id: UUID, *, skip: int = 0, limit: int = 100
-    ) -> list[RelationshipRecord]:
-        items = [item for item in self.records.values() if item.clan_id == clan_id]
-        return items[skip : skip + limit]
-
-    async def find_duplicate(
-        self, clan_id: UUID, data: CreateRelationship
-    ) -> RelationshipRecord | None:
-        for record in self.records.values():
-            same_direction = (
-                record.person_a_id == data.person_a_id
-                and record.person_b_id == data.person_b_id
-            )
-            reverse_direction = (
-                record.person_a_id == data.person_b_id
-                and record.person_b_id == data.person_a_id
-            )
-            if record.clan_id == clan_id and record.type == data.type and (
-                same_direction or reverse_direction
-            ):
-                return record
-        return None
-
-    async def create(
-        self, clan_id: UUID, data: CreateRelationship
-    ) -> RelationshipRecord:
-        record = RelationshipRecord(
-            id=uuid4(),
-            clan_id=clan_id,
-            type=data.type,
-            person_a_id=data.person_a_id,
-            person_b_id=data.person_b_id,
-            note=data.note,
-            event_year=data.event_year,
-            event_month=data.event_month,
-            event_day=data.event_day,
-            end_year=data.end_year,
-            end_month=data.end_month,
-            end_day=data.end_day,
-            is_active=data.is_active,
-            created_at=utc_now(),
-            updated_at=utc_now(),
-        )
-        self.records[record.id] = record
-        return record
-
-    async def update(
-        self, relationship_id: UUID, clan_id: UUID, data: UpdateRelationship
-    ) -> RelationshipRecord:
-        current = self.records[relationship_id]
-        updated = current
-        for field_name in data.fields_set:
-            updated = replace(updated, **{field_name: getattr(data, field_name)})
-        updated = replace(updated, updated_at=utc_now())
-        self.records[relationship_id] = updated
-        return updated
-
-    async def delete(self, relationship_id: UUID, clan_id: UUID) -> bool:
-        record = await self.get(relationship_id, clan_id)
-        if record is None:
-            return False
-        del self.records[relationship_id]
-        return True
-
-
-class FakeCustomEventRepository:
-    def __init__(self, uow: FakeUnitOfWork) -> None:
-        self._uow = uow
-        self.records: dict[UUID, CustomEventRecord] = {}
-
-    async def list(
-        self, clan_id: UUID, *, skip: int = 0, limit: int = 100
-    ) -> list[CustomEventRecord]:
-        items = [item for item in self.records.values() if item.clan_id == clan_id]
-        items.sort(key=lambda item: item.created_at or utc_now(), reverse=True)
-        return items[skip : skip + limit]
-
-    async def get(self, event_id: UUID, clan_id: UUID) -> CustomEventRecord | None:
-        event = self.records.get(event_id)
-        if event and event.clan_id == clan_id:
-            return event
-        return None
-
-    async def get_existing_member_ids(
-        self, clan_id: UUID, member_ids: list[UUID]
-    ) -> set[UUID]:
-        return {
-            member_id
-            for member_id in dict.fromkeys(member_ids)
-            if member_id in self._uow.members.records
-            and self._uow.members.records[member_id].clan_id == clan_id
-        }
-
-    async def create(
-        self,
-        clan_id: UUID,
-        created_by: UUID | None,
-        data: CreateCustomEvent,
-    ) -> CustomEventRecord:
-        record = CustomEventRecord(
-            id=uuid4(),
-            clan_id=clan_id,
-            title=data.title,
-            description=data.description,
-            event_type=data.event_type,
-            event_year=data.event_year,
-            event_month=data.event_month,
-            event_day=data.event_day,
-            is_recurring=data.is_recurring,
-            created_by=created_by,
-            member_ids=list(data.member_ids),
-            created_at=utc_now(),
-            updated_at=utc_now(),
-        )
-        self.records[record.id] = record
-        return record
-
-    async def update(
-        self, event_id: UUID, clan_id: UUID, data: UpdateCustomEvent
-    ) -> CustomEventRecord:
-        current = self.records[event_id]
-        updated = current
-        for field_name in data.fields_set:
-            updated = replace(updated, **{field_name: getattr(data, field_name)})
-        updated = replace(updated, updated_at=utc_now())
-        self.records[event_id] = updated
-        return updated
-
-    async def delete(self, event_id: UUID, clan_id: UUID) -> bool:
-        event = await self.get(event_id, clan_id)
-        if event is None:
-            return False
-        del self.records[event_id]
-        return True
-
-
-class FakeDataTransferRepository:
-    def __init__(self) -> None:
-        self.export_dataset = ExportDataset(version=2, timestamp=utc_now())
-        self.imported_datasets: list[tuple[UUID, ImportDataset]] = []
-
-    async def export_clan(self, clan_id: UUID) -> ExportDataset:
-        return self.export_dataset
-
-    async def import_clan(self, clan_id: UUID, dataset: ImportDataset) -> None:
-        self.imported_datasets.append((clan_id, dataset))
-
-
-class FakeGenealogyReadRepository:
-    def __init__(self) -> None:
-        self.tree: TreeSnapshot | None = None
-        self.ancestors: TreeSnapshot | None = None
-        self.network: TreeSnapshot | None = None
-        self.stats: StatsSummary | None = None
-        self.events: FamilyEventsSummary | None = None
-        self.requested_dates: list[date] = []
-
-    async def get_tree(self, root_id: UUID, clan_id: UUID) -> TreeSnapshot | None:
-        return self.tree
-
-    async def get_ancestors(
-        self, root_id: UUID, clan_id: UUID, max_depth: int
-    ) -> TreeSnapshot | None:
-        return self.ancestors
-
-    async def get_network(
-        self, root_id: UUID, clan_id: UUID, max_depth: int
-    ) -> TreeSnapshot | None:
-        return self.network
-
-    async def get_stats(self, clan_id: UUID) -> StatsSummary:
-        if self.stats is None:
-            raise RuntimeError("Stats not configured")
-        return self.stats
-
-    async def get_events(self, clan_id: UUID, today: date) -> FamilyEventsSummary:
-        self.requested_dates.append(today)
-        if self.events is None:
-            raise RuntimeError("Events not configured")
-        return self.events
 
 
 class FakeUnitOfWork:
     def __init__(self) -> None:
         self.notifications = FakeNotificationRepository()
         self.users = FakeUserRepository(self)
-        self.members = FakeMemberRepository()
-        self.relationships = FakeRelationshipRepository()
-        self.custom_events = FakeCustomEventRepository(self)
-        self.data_transfer = FakeDataTransferRepository()
-        self.genealogy_reads = FakeGenealogyReadRepository()
         self.clans = FakeClanRepository(self)
         self.clan_members = FakeClanMembershipRepository(self)
+        self.persons = FakePersonRepository()
         self.commit_count = 0
         self.rollback_count = 0
 

@@ -90,8 +90,8 @@ class ClanMembershipRepositoryPort(Protocol):
     async def list_for_clan(self, clan_id: UUID) -> list[ClanMembershipRecord]:
         ...
 
-    async def get_by_linked_member(
-        self, clan_id: UUID, member_id: UUID
+    async def get_by_linked_person(
+        self, clan_id: UUID, person_id: UUID
     ) -> ClanMembershipRecord | None:
         ...
 

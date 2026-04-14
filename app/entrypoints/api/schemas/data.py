@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.entrypoints.api.schemas.member import _validate_phone
+from app.entrypoints.api.schemas.person import _validate_phone
 
 SUPPORTED_IMPORT_VERSION = 2
 

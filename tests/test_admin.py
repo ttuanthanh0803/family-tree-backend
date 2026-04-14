@@ -177,7 +177,7 @@ async def test_system_admin_can_update_clan_and_transfer_owner(client: AsyncClie
 
     original_owner_token = await login_user(client, "0123000025")
     original_owner_profile = await get_current_user(client, original_owner_token)
-    assert original_owner_profile["clans"][0]["role"] == "admin"
+    assert original_owner_profile["clans"][0]["role"] == "editor"
 
     new_owner_token = await login_user(client, "0123000026")
     new_owner_profile = await get_current_user(client, new_owner_token)

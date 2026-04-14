@@ -10,9 +10,8 @@ from app.core.models.identity import (
 )
 from app.core.services import clans as clan_app
 from app.entrypoints.api.dependencies import (
-    ClanAdminDep,
+    ClanMemberDep,
     ClanOwnerDep,
-    ClanViewerDep,
     CurrentUserDep,
     SystemAdminDep,
     UnitOfWorkDep,
@@ -57,14 +56,14 @@ def _to_create_clan_membership(
         clan_id=clan_id,
         user_id=data.user_id,
         role=data.role,
-        linked_member_id=data.linked_member_id,
+        linked_person_id=data.linked_person_id,
     )
 
 
 def _to_update_clan_membership(data: ClanMemberUpdate) -> UpdateClanMembership:
     return UpdateClanMembership(
         role=data.role,
-        linked_member_id=data.linked_member_id,
+        linked_person_id=data.linked_person_id,
         is_active=data.is_active,
         fields_set=set(data.model_fields_set),
     )
@@ -102,7 +101,7 @@ async def create_clan(
 async def read_clan(
     clan_id: UUID,
     uow: UnitOfWorkDep,
-    cm: ClanViewerDep,
+    cm: ClanMemberDep,
 ) -> ClanResponse:
     clan = await clan_app.get_clan(uow, clan_id)
     return to_clan_response(clan)
@@ -113,7 +112,7 @@ async def update_clan(
     clan_id: UUID,
     clan_in: ClanUpdate,
     uow: UnitOfWorkDep,
-    cm: ClanAdminDep,
+    cm: ClanOwnerDep,
 ) -> ClanResponse:
     clan = await clan_app.update_clan(
         uow,
@@ -136,7 +135,7 @@ async def delete_clan(
 async def list_clan_members(
     clan_id: UUID,
     uow: UnitOfWorkDep,
-    cm: ClanViewerDep,
+    cm: ClanMemberDep,
 ) -> list[ClanMemberResponse]:
     memberships = await clan_app.list_clan_members(uow, clan_id)
     return [to_clan_membership_response(item) for item in memberships]
@@ -151,7 +150,7 @@ async def add_clan_member(
     clan_id: UUID,
     member_in: ClanMemberCreate,
     uow: UnitOfWorkDep,
-    cm: ClanAdminDep,
+    cm: ClanOwnerDep,
 ) -> ClanMemberResponse:
     membership = await clan_app.add_clan_member(
         uow,
@@ -167,7 +166,7 @@ async def update_clan_member(
     user_id: UUID,
     member_in: ClanMemberUpdate,
     uow: UnitOfWorkDep,
-    cm: ClanAdminDep,
+    cm: ClanOwnerDep,
 ) -> ClanMemberResponse:
     membership = await clan_app.update_clan_member(
         uow,

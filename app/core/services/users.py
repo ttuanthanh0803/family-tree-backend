@@ -8,9 +8,10 @@ from app.core.models.identity import (
     UserProfile,
     UserRecord,
 )
+from app.core.models.roles import ClanRole, SystemRole
 from app.core.ports.unit_of_work import UnitOfWorkPort
 
-STATUS_MANAGER_ROLES = {"owner", "admin"}
+STATUS_MANAGER_ROLES = {ClanRole.OWNER}
 
 
 def _normalize_optional_text(value: str | None) -> str | None:
@@ -49,14 +50,24 @@ async def get_user_profile(uow: UnitOfWorkPort, user_id: UUID) -> UserProfile:
         raise NotFoundError("User not found")
 
     memberships = await uow.clan_members.list_for_user(user_id)
-    clans = [
-        ClanBriefRecord(
-            id=membership.clan_id,
-            name=membership.clan_name or "",
-            role=membership.role,
+    clans: list[ClanBriefRecord] = []
+    for membership in memberships:
+        avatar_url: str | None = None
+        if membership.linked_person_id:
+            person = await uow.persons.get(
+                membership.linked_person_id, membership.clan_id
+            )
+            if person:
+                avatar_url = person.avatar_url
+        clans.append(
+            ClanBriefRecord(
+                id=membership.clan_id,
+                name=membership.clan_name or "",
+                role=membership.role,
+                linked_person_id=membership.linked_person_id,
+                linked_person_avatar_url=avatar_url,
+            )
         )
-        for membership in memberships
-    ]
     return UserProfile(user=user, clans=clans)
 
 
@@ -145,11 +156,11 @@ async def _ensure_can_manage_user_status(
         actor_role = actor_roles_by_clan.get(membership.clan_id)
         if actor_role not in STATUS_MANAGER_ROLES:
             continue
-        if actor_role == "owner" or membership.role != "owner":
+        if actor_role == ClanRole.OWNER or membership.role != ClanRole.OWNER:
             return
 
     raise ForbiddenError(
-        "Only a clan owner or admin in a shared clan can change this user's account status"
+        "Only a clan owner in a shared clan can change this user's account status"
     )
 
 
@@ -187,7 +198,7 @@ async def toggle_user_status_as_system_admin(
     if not is_active:
         if target_user.id == current_user_id:
             raise BadRequestError("Cannot change your own account status")
-        if target_user.is_system_admin:
+        if target_user.system_role == SystemRole.ADMIN:
             raise BadRequestError("Cannot deactivate the system admin account")
 
     updated_user = await uow.users.update(
